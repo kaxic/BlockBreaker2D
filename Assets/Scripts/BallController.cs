@@ -7,6 +7,7 @@ public class BallController : MonoBehaviour
     [Header("Movement")]
     [SerializeField, Min(0.1f)] private float ballSpeed = 6f;
     [SerializeField] private Vector2 initialDirection = new Vector2(0.6f, 1f);
+    [SerializeField, Range(0f, 0.8f)] private float minVerticalRatio = 0.3f;
 
 
     [Header("Paddle Reflection")]
@@ -57,7 +58,21 @@ public class BallController : MonoBehaviour
             return;
         }
 
-        rb.linearVelocity = velocity.normalized * ballSpeed;
+
+        Vector2 direction = velocity.normalized;
+
+        if (Mathf.Abs(direction.y) < minVerticalRatio)
+        {
+            float ySign = direction.y < 0f ? -1f : 1f;
+            float xSign = direction.x < 0f ? -1f : 1f;
+
+            float correctedY = ySign * minVerticalRatio;
+            float correctedX = xSign * Mathf.Sqrt(1f - minVerticalRatio * minVerticalRatio);
+
+            direction = new Vector2(correctedX, correctedY);
+        }
+
+        rb.linearVelocity = direction * ballSpeed;
     }
 
     private void OnCollisionEnter2D(Collision2D collision)

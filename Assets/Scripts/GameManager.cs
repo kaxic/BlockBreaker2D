@@ -60,7 +60,17 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
-        remainingBricks = FindObjectsByType<Brick>(FindObjectsSortMode.None).Length;
+        Brick[] bricks = FindObjectsByType<Brick>(FindObjectsSortMode.None);
+        remainingBricks = 0;
+        foreach (Brick brick in bricks)
+        {
+            if (brick.IsBreakable)
+            {
+                remainingBricks++;
+            }
+        }
+
+
         score = 0;
         currentState = GameState.Playing;
 
