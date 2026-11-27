@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070d19">
+  <title>BlockBreaker2D</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23070d19'/%3E%3Ccircle cx='18' cy='12' r='4' fill='white'/%3E%3Crect x='6' y='22' width='20' height='4' rx='2' fill='%2392eeff'/%3E%3C/svg%3E">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body { background: #070d19; color: #eaf7ff; font: 500 1rem/1.5 system-ui, sans-serif; }
+    #safe-screen {
+      position: fixed; inset: 0;
+      top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
+      bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px);
+      display: grid; place-items: center; touch-action: none;
+    }
+    #stage { position: relative; overflow: hidden; background: #071123; }
+    #unity-canvas { width: 100%; height: 100%; display: block; touch-action: none; outline: 0; }
+    .cover {
+      position: absolute; inset: 0; display: grid; place-content: center; justify-items: center;
+      padding: 16px; text-align: center; background: rgba(7, 16, 32, .92); color: #eaf7ff;
+    }
+    .cover[hidden], button[hidden] { display: none; }
+    h1 { margin: 0 0 .45em; font-size: clamp(1.5rem, 5vw, 3rem); line-height: 1.12; }
+    p { margin: .35em 0; }
+    #start-button {
+      margin-top: .75em; padding: 12px 24px; min-height: 46px; border-radius: 6px;
+      border: 1px solid #92eeff; background: #b3f4ff; color: #071123;
+      font: 700 1rem system-ui, sans-serif; cursor: pointer; touch-action: manipulation;
+    }
+    #orientation { background: #070d19; font-size: 1.125rem; }
+  </style>
+</head>
+<body>
+  <main id="safe-screen">
+    <div id="stage">
+      <canvas id="unity-canvas" width="960" height="540" tabindex="0" aria-label="BlockBreaker2D"></canvas>
+      <div id="cover" class="cover">
+        <h1>BlockBreaker2D</h1>
+        <p id="status" role="status">読み込み中…</p>
+        <button id="start-button" type="button" hidden>TAP TO START</button>
+      </div>
+    </div>
+    <div id="orientation" class="cover" hidden>端末を横向きにしてください</div>
+  </main>
+  <script>
+    const safeScreen = document.getElementById('safe-screen');
+    const stage = document.getElementById('stage');
+    const canvas = document.getElementById('unity-canvas');
+    const cover = document.getElementById('cover');
+    const statusText = document.getElementById('status');
+    const startButton = document.getElementById('start-button');
+    const orientationHint = document.getElementById('orientation');
+    const portrait = matchMedia('(orientation: portrait) and (any-pointer: coarse)');
+    const hasWebAudio = typeof window.AudioContext === 'function' || typeof window.webkitAudioContext === 'function';
+    let instance;
+    let unlockAudio;
+    let playing = false;
+
+    function layout() {
+      const width = Math.min(safeScreen.clientWidth, safeScreen.clientHeight * 16 / 9);
+      stage.style.width = width + 'px';
+      stage.style.height = width * 9 / 16 + 'px';
+      orientationHint.hidden = !portrait.matches;
+    }
+    layout();
+    new ResizeObserver(layout).observe(safeScreen);
+    portrait.addEventListener('change', () => {
+      layout();
+      if (playing) instance.SendMessage('WebGameStart', 'PauseForPortrait', portrait.matches ? 1 : 0);
+    });
+
+    function showReady() {
+      if (!instance || !unlockAudio) return;
+      statusText.textContent = hasWebAudio ? '音声が流れます' : 'このブラウザーでは音声を再生できません。';
+      startButton.hidden = false;
+    }
+    // Called by the Web player after the first scene has been held at its starting position.
+    window.blockBreakerReady = function (resumeUnityAudio) {
+      unlockAudio = resumeUnityAudio;
+      showReady();
+    };
+    startButton.addEventListener('click', async () => {
+      if (portrait.matches || playing || startButton.disabled) return;
+      startButton.disabled = true;
+      try {
+        if (hasWebAudio) await unlockAudio();
+        instance.SendMessage('WebGameStart', 'BeginPlay');
+        playing = true;
+        if (portrait.matches) instance.SendMessage('WebGameStart', 'PauseForPortrait', 1);
+        cover.hidden = true;
+        canvas.focus({ preventScroll: true });
+      } catch (error) {
+        statusText.textContent = '開始できませんでした。もう一度タップしてください。';
+        console.error(error);
+      } finally {
+        startButton.disabled = false;
+      }
+    });
+
+    const config = {
+      dataUrl: 'Build/Release.data.unityweb',
+      frameworkUrl: 'Build/Release.framework.js.unityweb',
+      codeUrl: 'Build/Release.wasm.unityweb',
+      streamingAssetsUrl: 'StreamingAssets',
+      companyName: "DefaultCompany",
+      productName: "BlockBreaker2D",
+      productVersion: "1.0",
+      devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5)
+    };
+    const loader = document.createElement('script');
+    loader.src = 'Build/Release.loader.js';
+    loader.onerror = () => { statusText.textContent = '読み込みに失敗しました。ページを再読み込みしてください。'; };
+    loader.onload = () => {
+      createUnityInstance(canvas, config, progress => {
+        statusText.textContent = '読み込み中… ' + Math.round(progress * 100) + '%';
+      }).then(player => {
+        instance = player;
+        showReady();
+      }).catch(error => {
+        statusText.textContent = 'ゲームを開始できませんでした。ページを再読み込みしてください。';
+        console.error(error);
+      });
+    };
+    document.body.appendChild(loader);
+  </script>
+</body>
+</html>
